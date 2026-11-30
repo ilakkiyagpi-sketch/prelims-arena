@@ -5,7 +5,7 @@
  "scope": "./",
  "display": "standalone",
  "background_color": "#F3F5F4",
- "theme_color": "#15233F",
+ "theme_color": "#010E48",
  "description": "UPSC Prelims 2027 practice and progress tracking",
  "icons": [
   {
