@@ -1588,7 +1588,7 @@ function boot(){
   }).catch(function(){
     $("app").innerHTML='<div class="page"><h1>Prelims Arena</h1><p>The question bank could not be loaded. Connect to the internet once so this device can store it for offline use.</p></div>';
   });
-  if("serviceWorker" in navigator&&location.protocol!=="file:"){
+  if("serviceWorker" in navigator&&location.protocol!=="file:"&&!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform())){
     navigator.serviceWorker.register("sw.js").then(function(reg){
       reg.addEventListener("updatefound",function(){var w=reg.installing;if(!w)return;w.addEventListener("statechange",function(){
         if(w.state==="installed"&&navigator.serviceWorker.controller)showUpdate(w);
@@ -1790,6 +1790,7 @@ function nudgeStatus(){
   var unr=function(x){return x&&M.notes&&M.notes[x.id]&&!notesDone(x.id)?(M.notes[x.id].title||x.title):""};
   var o={kind:"nudge",nt:unr(set),tnt:unr(ts_),c10:csat10Done(td),tset:ts_?ts_.title:"",date:td,s:g.s,c:g.c,done:g.done,streak:st.cur,best:st.best,due:due,set:set?set.title:"",setDate:set?set.date:"",ca:cam?cam.title:"",backlog:bl.parts,test:nt?nt.name:"",testDate:nt?nt.date:""};
   if(typeof nudgeExtra==="function")Object.assign(o,nudgeExtra());
+  if(typeof nativeNudge==="function")try{nativeNudge(o)}catch(e){}
   var key=JSON.stringify(o),old=DB.recs.nudge_status;
   if(!old||old.key!==key){o.key=key;put("nudge_status",o)}
 }

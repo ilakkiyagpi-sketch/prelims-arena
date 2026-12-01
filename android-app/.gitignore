@@ -1,0 +1,7 @@
+node_modules/
+# rebuilt from the web app by `npm run sync` (never edit these)
+www/
+android/app/src/main/assets/public/
+android/app/src/main/assets/capacitor.config.json
+android/app/src/main/assets/capacitor.plugins.json
+android/capacitor-cordova-android-plugins/
