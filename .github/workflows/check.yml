@@ -22,4 +22,4 @@ jobs:
       - name: Lock file is committed
         run: git diff --exit-code tools/qlock.json || (echo "Run python3 tools/check_data.py and commit tools/qlock.json"; exit 1)
       - name: JavaScript parses
-        run: for f in app.js more.js sw.js notes/viewer.js reminders/send.mjs; do node --check "$f"; done
+        run: for f in app.js more.js sw.js notes/viewer.js reminders/send.mjs android-app/scripts/prepare-www.mjs; do node --check "$f"; done

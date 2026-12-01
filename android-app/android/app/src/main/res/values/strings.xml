@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Prelims Arena</string>
+    <string name="title_activity_main">Prelims Arena</string>
+    <string name="package_name">com.prelimsarena.app</string>
+    <string name="custom_url_scheme">com.prelimsarena.app</string>
+</resources>

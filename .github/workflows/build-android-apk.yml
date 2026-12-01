@@ -1,0 +1,130 @@
+name: Build Android APK
+
+# Builds an installable APK of the app (the web app wrapped with Capacitor, see android-app/).
+# For direct install on the phone, not the Play Store. Run it from GitHub: Actions -> Build Android APK -> Run workflow.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    # the APK holds a copy of the app and the question bank, so rebuild whenever those change
+    paths:
+      - 'index.html'
+      - 'app.js'
+      - 'more.js'
+      - 'app.css'
+      - 'manifest.webmanifest'
+      - 'data/**'
+      - 'notes/**'
+      - 'icons/**'
+      - 'android-app/**'
+      - '.github/workflows/build-android-apk.yml'
+
+permissions:
+  contents: write # to publish the APK as a GitHub release
+
+concurrency:
+  group: android-apk
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: android-app
+    env:
+      RUN_NUMBER: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: android-app/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Copy the web app into the Android project
+        run: npm run sync
+
+      - name: Prepare the signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          RAW_KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          RAW_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          if [ -z "${KEYSTORE_B64}" ]; then
+            echo "::warning::No signing key secrets set - the APK is signed with a throwaway debug key, so each update needs an uninstall first. See docs/ANDROID_APP.md."
+            exit 0
+          fi
+          # Secrets pasted on a phone often pick up invisible characters (non-breaking spaces,
+          # line breaks, zero-width marks). The generated values are plain ASCII, so keep only that.
+          KS_PASS=$(printf '%s' "$RAW_KS_PASS" | LC_ALL=C tr -cd '\041-\176')
+          KEY_ALIAS=$(printf '%s' "$RAW_KEY_ALIAS" | LC_ALL=C tr -cd '\041-\176')
+          printf '%s' "$KEYSTORE_B64" | LC_ALL=C tr -cd 'A-Za-z0-9+/=' | base64 -d > "$RUNNER_TEMP/release.jks"
+          if ! keytool -list -keystore "$RUNNER_TEMP/release.jks" -storepass "$KS_PASS" -alias "$KEY_ALIAS" > /dev/null 2>&1; then
+            echo "::error::The signing key could not be opened. Re-check the ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD and ANDROID_KEY_ALIAS secrets against SIGNING-KEY-README.txt."
+            exit 1
+          fi
+          echo "::add-mask::$KS_PASS"
+          {
+            echo "KEYSTORE_PATH=$RUNNER_TEMP/release.jks"
+            echo "KS_PASS=$KS_PASS"
+            echo "KEY_ALIAS=$KEY_ALIAS"
+          } >> "$GITHUB_ENV"
+
+      - name: Build release APK
+        working-directory: android-app/android
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Collect the APK and check its signature
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          APK=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
+          cp "$APK" out/prelims-arena.apk
+          BT=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
+          "$ANDROID_HOME/build-tools/$BT/apksigner" verify --print-certs out/prelims-arena.apk | grep -i "SHA-1"
+          rm -f "$RUNNER_TEMP/release.jks"
+
+      - name: Write version.json (read by the app's update check)
+        run: |
+          node -e '
+            const fs = require("fs");
+            fs.writeFileSync("out/version.json", JSON.stringify({
+              build: Number(process.env.RUN_NUMBER),
+              apk: "prelims-arena.apk",
+              sizeBytes: fs.statSync("out/prelims-arena.apk").size,
+              publishedAt: new Date().toISOString(),
+              commit: process.env.SHA,
+            }, null, 2));'
+          cat out/version.json
+        env:
+          SHA: ${{ github.sha }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prelims-arena-apk
+          path: android-app/out/prelims-arena.apk
+
+      - name: Publish as the "latest-apk" release (easy download on the phone)
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest-apk --yes --cleanup-tag 2>/dev/null || true
+          gh release create latest-apk android-app/out/prelims-arena.apk android-app/out/version.json \
+            --title "Prelims Arena — Android app (build ${{ github.run_number }})" \
+            --notes "Open this page on your Android phone and tap prelims-arena.apk to download and install. Built from ${{ github.sha }}." \
+            --prerelease --target "${{ github.sha }}"

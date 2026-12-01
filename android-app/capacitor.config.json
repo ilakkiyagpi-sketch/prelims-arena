@@ -1,0 +1,15 @@
+{
+  "appId": "com.prelimsarena.app",
+  "appName": "Prelims Arena",
+  "webDir": "www",
+  "backgroundColor": "#F3F5F4",
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_prelims",
+      "iconColor": "#010E48"
+    }
+  }
+}
